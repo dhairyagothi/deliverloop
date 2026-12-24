@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Local dev uses SQLite so the project runs with zero external DB setup.
+// For production deployment (Render / Neon / Supabase / Docker Postgres),
+// change provider to "postgresql" and point DATABASE_URL to your Postgres instance.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Shipment {
+  id                String   @id @default(cuid())
+  awb               String   @unique
+  brand             String?
+  shipmentStatus    String?
+  latestNdrReason   String?
+  courierRemark     String?
+  attemptNo         Int?
+  paymentMode       String?
+  codAmount         Int?
+  preferredLanguage String?
+  customerPhoneHash String?
+  city              String?
+  pincode           String?
+  optedOut          Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  ndrEvents          NdrEvent[]
+  conversations      Conversation[]
+  operationalActions OperationalAction[]
+  timelineEvents     TimelineEvent[]
+
+  @@index([brand])
+  @@index([latestNdrReason])
+  @@index([shipmentStatus])
+}
+
+model NdrEvent {
+  id             String    @id @default(cuid())
+  shipmentId     String
+  sourceEventKey String
+  ndrId          String?
+  reason         String
+  courierRemark  String?
+  attemptNo      Int?
+  eventAt        DateTime?
+  safePayload    Json?
+  createdAt      DateTime  @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@unique([shipmentId, sourceEventKey])
+  @@index([reason, eventAt])
+}
+
+model TmsSyncRun {
+  id              String    @id @default(cuid())
+  status          String
+  pagesFetched    Int       @default(0)
+  recordsReceived Int       @default(0)
+  recordsSaved    Int       @default(0)
+  recordsSkipped  Int       @default(0)
+  errorSummary    String?
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+}
+
+model Conversation {
+  id              String    @id @default(cuid())
+  shipmentId      String
+  status          String    @default("INITIATED")
+  language        String?
+  controlMode     String    @default("AI")
+  encryptedTmsKey String?
+  pendingAction   String?
+  lastMessageAt   DateTime?
+  reminderDueAt   DateTime?
+  reminderSentAt  DateTime?
+  reminderCount   Int       @default(0)
+  startedAt       DateTime  @default(now())
+  closedAt        DateTime?
+
+  shipment Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  messages Message[]
+  outcomes Outcome[]
+
+  @@index([shipmentId, status])
+  @@index([status, reminderDueAt])
+}
+
+model Message {
+  id               String   @id @default(cuid())
+  conversationId   String
+  sender           String
+  text             String
+  detectedLanguage String?
+  createdAt        DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model Outcome {
+  id             String   @id @default(cuid())
+  conversationId String
+  intent         String
+  status         String   @default("COLLECTING")
+  structuredData Json?
+  missingFields  Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model OptOut {
+  id        String   @id @default(cuid())
+  phoneHash String   @unique
+  reason    String   @default("CUSTOMER_STOP")
+  createdAt DateTime @default(now())
+}
+
+model OperationalAction {
+  id                      String    @id @default(cuid())
+  shipmentId              String
+  conversationId          String?
+  actionType              String
+  status                  String    @default("PENDING")
+  idempotencyKey          String    @unique
+  requestPayloadEncrypted String?
+  requestSummary          Json?
+  responseSummary         Json?
+  retryCount              Int       @default(0)
+  lastError               String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  completedAt             DateTime?
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId, status])
+  @@index([conversationId])
+  @@index([status, updatedAt])
+}
+
+model TimelineEvent {
+  id          String   @id @default(cuid())
+  shipmentId  String
+  eventType   String
+  description String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId, createdAt])
+}

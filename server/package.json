@@ -1,0 +1,28 @@
+{
+  "name": "deliverloop-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DeliverLoop backend API, TMS integration, and NDR ingestion service",
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "sync:ndr": "node src/scripts/syncNdr.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.6.0",
+    "bottleneck": "^2.19.5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9",
+    "prisma": "^6.6.0",
+    "supertest": "^7.0.0",
+    "vitest": "^3.1.1"
+  }
+}

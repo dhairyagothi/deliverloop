@@ -12,6 +12,7 @@ export async function listShipments(req, res, next) {
     if (req.query.reason) where.latestNdrReason = String(req.query.reason);
     if (req.query.brand) where.brand = String(req.query.brand);
     if (req.query.status) where.shipmentStatus = String(req.query.status);
+    if (req.query.paymentMode) where.paymentMode = String(req.query.paymentMode);
     if (req.query.q) {
       where.awb = { contains: String(req.query.q) };
     }
@@ -24,6 +25,16 @@ export async function listShipments(req, res, next) {
         take: limit,
         include: {
           _count: { select: { ndrEvents: true } },
+          conversations: {
+            orderBy: { startedAt: "desc" },
+            take: 1,
+            select: { id: true, status: true, controlMode: true, language: true },
+          },
+          operationalActions: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { actionType: true, status: true },
+          },
         },
       }),
       prisma.shipment.count({ where }),
@@ -119,5 +130,49 @@ export async function listSyncRuns(req, res, next) {
     res.json({ data: runs });
   } catch (err) {
     next(err);
+  }
+}
+
+export async function getShipmentTimelineByAwb(req, res, next) {
+  try {
+    const { awb } = req.params;
+    const shipment = await prisma.shipment.findUnique({ where: { awb }, select: { id: true } });
+    if (!shipment) return res.status(404).json({ error: `Shipment ${awb} not found` });
+    const events = await prisma.timelineEvent.findMany({
+      where: { shipmentId: shipment.id },
+      orderBy: { createdAt: "asc" },
+    });
+    return res.json({ data: events });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getShipmentActionsByAwb(req, res, next) {
+  try {
+    const { awb } = req.params;
+    const shipment = await prisma.shipment.findUnique({ where: { awb }, select: { id: true } });
+    if (!shipment) return res.status(404).json({ error: `Shipment ${awb} not found` });
+    const actions = await prisma.operationalAction.findMany({
+      where: { shipmentId: shipment.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        conversationId: true,
+        actionType: true,
+        status: true,
+        idempotencyKey: true,
+        requestSummary: true,
+        responseSummary: true,
+        retryCount: true,
+        lastError: true,
+        createdAt: true,
+        updatedAt: true,
+        completedAt: true,
+      },
+    });
+    return res.json({ data: actions });
+  } catch (err) {
+    return next(err);
   }
 }

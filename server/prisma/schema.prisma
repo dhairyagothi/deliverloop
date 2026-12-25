@@ -69,35 +69,41 @@ model TmsSyncRun {
 }
 
 model Conversation {
-  id              String    @id @default(cuid())
-  shipmentId      String
-  status          String    @default("INITIATED")
-  language        String?
-  controlMode     String    @default("AI")
-  encryptedTmsKey String?
-  pendingAction   String?
-  lastMessageAt   DateTime?
-  reminderDueAt   DateTime?
-  reminderSentAt  DateTime?
-  reminderCount   Int       @default(0)
-  startedAt       DateTime  @default(now())
-  closedAt        DateTime?
+  id                 String    @id @default(cuid())
+  shipmentId         String
+  channel            String    @default("WEB")
+  externalUserIdHash String?
+  status             String    @default("INITIATED")
+  language           String?
+  controlMode        String    @default("AI")
+  encryptedTmsKey    String?
+  pendingAction      String?
+  lastMessageAt      DateTime?
+  reminderDueAt      DateTime?
+  reminderSentAt     DateTime?
+  reminderCount      Int       @default(0)
+  startedAt          DateTime  @default(now())
+  closedAt           DateTime?
 
-  shipment Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
-  messages Message[]
-  outcomes Outcome[]
+  shipment       Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  messages       Message[]
+  outcomes       Outcome[]
+  humanTakeovers HumanTakeover[]
 
   @@index([shipmentId, status])
   @@index([status, reminderDueAt])
+  @@index([channel, externalUserIdHash])
 }
 
 model Message {
-  id               String   @id @default(cuid())
-  conversationId   String
-  sender           String
-  text             String
-  detectedLanguage String?
-  createdAt        DateTime @default(now())
+  id                String   @id @default(cuid())
+  conversationId    String
+  sender            String
+  operatorId        String?
+  externalMessageId String?  @unique
+  text              String
+  detectedLanguage  String?
+  createdAt         DateTime @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -160,4 +166,29 @@ model TimelineEvent {
   shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
 
   @@index([shipmentId, createdAt])
+}
+
+model HumanTakeover {
+  id             String    @id @default(cuid())
+  conversationId String
+  operatorId     String
+  status         String    @default("ACTIVE")
+  reason         String?
+  takenAt        DateTime  @default(now())
+  releasedAt     DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, status])
+}
+
+model BrandSetting {
+  id                 String   @id @default(cuid())
+  brandName          String   @unique
+  tone               String   @default("FRIENDLY")
+  supportedLanguages Json
+  allowedActions     Json
+  remindersEnabled   Boolean  @default(true)
+  maxReminders       Int      @default(1)
+  updatedAt          DateTime @updatedAt
 }

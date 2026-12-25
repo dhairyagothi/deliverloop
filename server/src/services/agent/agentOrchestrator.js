@@ -67,8 +67,17 @@ function buildActionFromOutcome(intent, structuredData, shipment) {
 export async function processCustomerMessage(
   conversationId,
   text,
-  { prisma = defaultPrisma, now = new Date(), tmsClientOverride = null } = {}
+  { prisma = defaultPrisma, now = new Date(), tmsClientOverride = null, externalMessageId = null } = {}
 ) {
+  if (externalMessageId) {
+    const duplicate = await prisma.message.findUnique({
+      where: { externalMessageId: String(externalMessageId) },
+      select: { id: true },
+    });
+    if (duplicate) {
+      return { messages: [], deduplicated: true };
+    }
+  }
   const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
     include: { shipment: true },
@@ -148,6 +157,7 @@ export async function processCustomerMessage(
     data: {
       conversationId,
       sender: "CUSTOMER",
+      externalMessageId: externalMessageId ? String(externalMessageId) : null,
       text,
       detectedLanguage: incomingLang,
     },

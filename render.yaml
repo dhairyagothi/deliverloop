@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: deliverloop
+    runtime: node
+    plan: starter
+    buildCommand: npm --prefix client install && npm --prefix client run build && npm --prefix server install && npx --prefix server prisma generate
+    startCommand: npm --prefix server start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "5000"
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: TMS_AUTH_HEADER_NAME
+        value: Authorization
+      - key: TMS_AUTH_PREFIX
+        value: "Bearer "
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "true"
+      - key: TMS_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false

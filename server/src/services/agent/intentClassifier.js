@@ -56,10 +56,16 @@ const ADDRESS_PATTERNS = [
 ];
 
 const RESCHEDULE_PATTERNS = [
-  /\b(reschedule|deliver|reattempt|re-attempt|tomorrow|day\s+after|today|morning|afternoon|evening|travelling|traveling|not\s+at\s+home)\b/i,
-  /\b(kal|parso|parson|aaj|subah|dopahar|shaam|sham|ghar\s+pe\s+nahi|bhej\s+dena)\b/i,
-  /कल|परसों|आज|सुबह|दोपहर|शाम|डिलीवरी|चाहिए|आ\s+जाइए/,
-  /நாளை|மறுநாள்|இன்று|காலை|மதியம்|மாலை|டெலிவரி/,
+  /\b(reschedule|re-?schedule|deliver|reattempt|re-attempt|another\s+(?:delivery\s+)?(?:slot|date|time|day)|different\s+(?:slot|date|time|day)|new\s+(?:slot|date|time)|next\s+slot|next\s+time|slot|later|postpone|tomorrow|day\s+after|today|morning|afternoon|evening|travelling|traveling|not\s+at\s+home)\b/i,
+  /\b(kal|parso|parson|aaj|subah|dopahar|shaam|sham|ghar\s+pe\s+nahi|bhej\s+dena|koi\s+aur\s+slot|dusra\s+(?:slot|time|din)|doosra\s+(?:slot|time|din)|baad\s+mein)\b/i,
+  /कल|परसों|आज|सुबह|दोपहर|शाम|डिलीवरी|चाहिए|आ\s+जाइए|दूसरा\s+समय|दूसरी\s+तारीख|स्लॉट/,
+  /நாளை|மறுநாள்|இன்று|காலை|மதியம்|மாலை|டெலிவரி|வேறு\s+நேரம்|வேறு\s+தேதி/,
+];
+
+const NO_CASH_PATTERNS = [
+  /\b(no\s+cash|cash\s+not\s+ready|don'?t\s+have\s+cash|short\s+of\s+cash|change\s+nahi)\b/i,
+  /नकद\s+नहीं|कैश\s+नहीं|पैसे\s+नहीं/,
+  /பணம்\s+இல்லை/,
 ];
 
 export function isConfirmationMessage(text) {
@@ -76,8 +82,24 @@ export function classifyIntentDeterministically(text, context = {}) {
   if (NO_PROMISE_PATTERNS.some((re) => re.test(s))) return "NO_PROMISE";
   if (UNRELATED_PATTERNS.some((re) => re.test(s))) return "UNRELATED";
 
-  if (isConfirmationMessage(s) && context?.pendingIntent) {
-    return "CONFIRMATION";
+  if (isConfirmationMessage(s)) {
+    if (context?.pendingIntent) {
+      return "CONFIRMATION";
+    }
+    // Right after the opening message, interpret "yes"/"haan" using the NDR reason workflow.
+    const ndr = String(context?.ndrReason || "").toUpperCase();
+    if (ndr === "CUSTOMER_NOT_REACHABLE" || ndr === "FUTURE_DELIVERY_REQUESTED") {
+      return "RESCHEDULE_DELIVERY";
+    }
+    if (ndr === "ADDRESS_ISSUE") {
+      return "ADDRESS_UPDATE";
+    }
+    if (ndr === "COD_NOT_READY") {
+      return "SWITCH_TO_PREPAID";
+    }
+    if (ndr === "CUSTOMER_REFUSED") {
+      return "CUSTOMER_REFUSAL";
+    }
   }
 
   if (NOT_ORDERED_PATTERNS.some((re) => re.test(s))) return "NOT_ORDERED";
@@ -85,6 +107,7 @@ export function classifyIntentDeterministically(text, context = {}) {
   if (PREPAID_PATTERNS.some((re) => re.test(s))) return "SWITCH_TO_PREPAID";
   if (ADDRESS_PATTERNS.some((re) => re.test(s))) return "ADDRESS_UPDATE";
   if (RESCHEDULE_PATTERNS.some((re) => re.test(s))) return "RESCHEDULE_DELIVERY";
+  if (NO_CASH_PATTERNS.some((re) => re.test(s))) return "SWITCH_TO_PREPAID";
 
   // If the customer sends a bare 6-digit pincode while in an address update flow
   if (context?.pendingIntent === "ADDRESS_UPDATE" && /\b\d{6}\b/.test(s)) {

@@ -90,6 +90,27 @@ describe("Deterministic extraction & safety", () => {
     expect(discount.result.intent).toBe("NO_PROMISE");
     expect(discount.result.requiresAction).toBe(false);
   });
+
+  it("handles 'another slot' in COD_NOT_READY and contextual 'yes' after opening", () => {
+    const slotReply = extractOutcomeDeterministically(
+      "another slot",
+      { ndrReason: "COD_NOT_READY" },
+      thursday
+    );
+    expect(slotReply.result.intent).toBe("RESCHEDULE_DELIVERY");
+    expect(slotReply.result.missingFields).toEqual(["preferredDate", "preferredSlot"]);
+    expect(slotReply.status).toBe("COLLECTING");
+    expect(slotReply.result.responseText).toMatch(/date/i);
+
+    const yesAfterOpen = extractOutcomeDeterministically(
+      "yes",
+      { ndrReason: "CUSTOMER_NOT_REACHABLE" },
+      thursday
+    );
+    expect(yesAfterOpen.result.intent).toBe("RESCHEDULE_DELIVERY");
+    expect(yesAfterOpen.status).toBe("COLLECTING");
+    expect(yesAfterOpen.result.responseText).toMatch(/date/i);
+  });
 });
 
 describe("Conversation state machine & secret encryption", () => {

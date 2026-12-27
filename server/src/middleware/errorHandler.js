@@ -25,6 +25,13 @@ export function errorHandler(err, req, res, _next) {
     path: req.path,
     status: statusCode,
     message: err?.message ?? String(err),
+    ...(err?.cause
+      ? {
+          causeName: err.cause.name,
+          causeCode: err.cause.code,
+          causeMessage: err.cause.message,
+        }
+      : {}),
   });
   return res.status(statusCode).json({
     error: statusCode < 500 ? err.message : "Internal server error",

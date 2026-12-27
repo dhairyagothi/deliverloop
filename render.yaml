@@ -12,7 +12,7 @@ services:
       - key: PORT
         value: "5000"
       - key: TMS_BASE_URL
-        value: https://d2fx6o52qv8n2b.cloudfront.net
+        value: https://d1koyi9gmfyw6w.cloudfront.net
       - key: TMS_AUTH_HEADER_NAME
         value: Authorization
       - key: TMS_AUTH_PREFIX

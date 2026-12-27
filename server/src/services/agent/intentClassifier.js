@@ -97,9 +97,6 @@ export function classifyIntentDeterministically(text, context = {}) {
     if (ndr === "COD_NOT_READY") {
       return "SWITCH_TO_PREPAID";
     }
-    if (ndr === "CUSTOMER_REFUSED") {
-      return "CUSTOMER_REFUSAL";
-    }
   }
 
   if (NOT_ORDERED_PATTERNS.some((re) => re.test(s))) return "NOT_ORDERED";

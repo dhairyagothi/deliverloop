@@ -1,6 +1,9 @@
 import prisma from "../config/database.js";
 import { createRecoveryConversation } from "../services/conversation/conversationService.js";
 import { processCustomerMessage } from "../services/agent/agentOrchestrator.js";
+import { env } from "../config/env.js";
+import { isActionAllowed } from "../services/security/actionPolicy.js";
+import { normalizeReasonCode } from "../services/conversation/reasonWorkflow.js";
 
 export async function listConversations(req, res, next) {
   try {
@@ -100,10 +103,23 @@ export async function startConversation(req, res, next) {
 
     const result = await createRecoveryConversation({
       shipment,
+      apiKey: env.NODE_ENV === "test" ? null : env.TMS_API_KEY || null,
       preferredLanguage: language ?? null,
     });
 
-    return res.status(201).json(result);
+    const ndrReason = normalizeReasonCode(shipment.latestNdrReason);
+    const availableActions = [
+      "RESCHEDULE_DELIVERY",
+      "ADDRESS_UPDATE",
+      "SWITCH_TO_PREPAID",
+      "CUSTOMER_REFUSAL",
+      "OPT_OUT",
+    ].filter((action) => isActionAllowed(ndrReason, action, shipment.shipmentStatus));
+    return res.status(201).json({
+      ...result,
+      ndrReason,
+      availableActions,
+    });
   } catch (err) {
     return next(err);
   }

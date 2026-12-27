@@ -17,6 +17,13 @@ export const conversationService = {
     const { data } = await api.post(`/api/conversations/${encodeURIComponent(id)}/messages`, { text });
     return data;
   },
+  sendQuickReply: async (id, optionId, requestId, address) => {
+    const { data } = await api.post(
+      `/api/conversations/${encodeURIComponent(id)}/quick-replies`,
+      { optionId, requestId, ...(address ? { address } : {}) }
+    );
+    return data;
+  },
   takeover: async (id, reason, operatorId = "ops_gurugram") => {
     const { data } = await api.post(`/api/conversations/${encodeURIComponent(id)}/takeover`, {
       reason,

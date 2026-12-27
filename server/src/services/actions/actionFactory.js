@@ -4,10 +4,10 @@ import { executePrepaid } from "./prepaidAction.js";
 import { executeRto } from "./rtoAction.js";
 import { executeOptOut } from "./optOutAction.js";
 
-export async function dispatchTmsAction({ tmsClient, awb, action, idempotencyKey }) {
+export async function dispatchTmsAction({ tmsClient, awb, action, idempotencyKey, now = new Date() }) {
   switch (action?.type) {
     case "RESCHEDULE_DELIVERY":
-      return executeReattempt(tmsClient, awb, action, idempotencyKey);
+      return executeReattempt(tmsClient, awb, action, idempotencyKey, now);
     case "ADDRESS_UPDATE":
       return executeAddressUpdate(tmsClient, awb, action.payload, idempotencyKey);
     case "SWITCH_TO_PREPAID":

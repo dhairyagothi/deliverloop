@@ -1,6 +1,6 @@
 import { AgentResultSchema } from "./agentSchemas.js";
 import { detectLanguage } from "./languageDetector.js";
-import { classifyIntentDeterministically } from "./intentClassifier.js";
+import { classifyIntentDeterministically, isConfirmationMessage } from "./intentClassifier.js";
 import { buildAgentPrompt } from "./promptBuilder.js";
 import {
   TEMPLATES,
@@ -11,17 +11,26 @@ import {
 import { maskPii, extractAddressLocally } from "../security/piiMasker.js";
 import { extractDayOffset, extractSlot, resolveReattemptDateFromOffset } from "../../utils/dateParser.js";
 import { generateStructuredResponse } from "../ai/llmProvider.js";
+import { normalizeReasonCode } from "../conversation/reasonWorkflow.js";
 
 /**
  * Deterministic multilingual extraction + validation.
  * Works completely offline and serves as both the safety guardrail and fallback.
  * Raw address fields are ALWAYS extracted locally and never sent to an external LLM.
  */
-export function extractOutcomeDeterministically(message, context = {}, now = new Date()) {
+export function extractOutcomeDeterministically(
+  message,
+  context = {},
+  now = new Date(),
+  structuredAddress = null
+) {
   const language = detectLanguage(message, context.language || "ENGLISH");
   const intent = classifyIntentDeterministically(message, context);
   const prev = context.pendingData || {};
-  const localAddr = extractAddressLocally(message);
+  const localAddr = {
+    ...extractAddressLocally(message),
+    ...(structuredAddress ?? {}),
+  };
 
   const entities = {
     preferredDate: prev.preferredDate ?? null,
@@ -40,6 +49,7 @@ export function extractOutcomeDeterministically(message, context = {}, now = new
     line1: localAddr.line1 ?? prev.line1 ?? null,
     landmark: localAddr.landmark ?? prev.landmark ?? null,
     pincode: localAddr.pincode ?? prev.pincode ?? null,
+    city: localAddr.city ?? prev.city ?? null,
     rawPincodeCandidate: localAddr.rawPincodeCandidate ?? null,
   };
 
@@ -57,6 +67,28 @@ export function extractOutcomeDeterministically(message, context = {}, now = new
       }),
       internalAddress,
       status: "PENDING_ACTION",
+    };
+  }
+
+  if (
+    intent === "UNKNOWN" &&
+    isConfirmationMessage(message) &&
+    normalizeReasonCode(context.ndrReason) === "CUSTOMER_REFUSED" &&
+    !context.pendingIntent
+  ) {
+    return {
+      result: AgentResultSchema.parse({
+        language,
+        intent: "UNKNOWN",
+        customerMessageSummary: "Customer's preferred refusal outcome is unclear.",
+        entities,
+        missingFields: [],
+        requiresAction: false,
+        requiresHuman: false,
+        responseText: "Please choose whether you still want the order or want it returned.",
+      }),
+      internalAddress,
+      status: "COLLECTING",
     };
   }
 
@@ -316,8 +348,21 @@ export function extractOutcomeDeterministically(message, context = {}, now = new
  * 2. Runs local deterministic extraction (including local address extraction).
  * 3. If GEMINI_API_KEY is set and intent is UNKNOWN, consults the LLM for natural language understanding.
  */
-export async function extractOutcome(message, context = {}, now = new Date()) {
-  const deterministic = extractOutcomeDeterministically(message, context, now);
+export async function extractOutcome(
+  message,
+  context = {},
+  now = new Date(),
+  structuredAddress = null
+) {
+  const deterministic = extractOutcomeDeterministically(message, context, now, structuredAddress);
+
+  if (
+    isConfirmationMessage(message) &&
+    normalizeReasonCode(context.ndrReason) === "CUSTOMER_REFUSED" &&
+    !context.pendingIntent
+  ) {
+    return deterministic;
+  }
 
   if (deterministic.result.intent === "UNKNOWN") {
     const safeMessage = maskPii(message);

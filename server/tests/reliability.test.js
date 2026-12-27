@@ -51,6 +51,7 @@ describe("Idempotency & Lost-Response Reconciliation", () => {
   });
 
   it("reconciles lost write response without creating a duplicate reschedule", async () => {
+    const thursday = new Date("2026-12-24T06:00:00.000Z");
     await prisma.shipment.deleteMany({ where: { awb: "DLV_LOST_RESP" } });
     const shipment = await prisma.shipment.create({
       data: {
@@ -94,6 +95,7 @@ describe("Idempotency & Lost-Response Reconciliation", () => {
       outcomeId: "outcome_lost_1",
       action,
       prisma,
+      now: thursday,
     });
 
     expect(res.status).toBe("SUCCEEDED");

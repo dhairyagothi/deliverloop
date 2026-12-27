@@ -5,7 +5,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(5000),
   DATABASE_URL: z.string().min(1).default("file:./dev.db"),
-  TMS_BASE_URL: z.string().url().default("https://d2fx6o52qv8n2b.cloudfront.net"),
+  TMS_BASE_URL: z.string().url().default("https://d1koyi9gmfyw6w.cloudfront.net"),
   TMS_API_KEY: z.string().optional().default(""),
   TMS_AUTH_HEADER_NAME: z.string().min(1).default("Authorization"),
   TMS_AUTH_PREFIX: z.string().default("Bearer "),

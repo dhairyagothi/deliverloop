@@ -13,6 +13,8 @@ import { appendTimelineEvent } from "../timeline/timelineService.js";
 import { executeAction } from "../actions/actionExecutor.js";
 import { createTmsClient } from "../tms/shipmentService.js";
 import { decryptSecret } from "../../utils/crypto.js";
+import { isActionAllowed } from "../security/actionPolicy.js";
+import { normalizeReasonCode } from "../conversation/reasonWorkflow.js";
 
 function buildActionFromOutcome(intent, structuredData, shipment) {
   switch (intent) {
@@ -33,7 +35,7 @@ function buildActionFromOutcome(intent, structuredData, shipment) {
         payload: {
           line1: structuredData.line1,
           landmark: structuredData.landmark,
-          city: shipment?.city || "India",
+          city: structuredData.city || shipment?.city || "India",
           pincode: structuredData.pincode,
         },
       };
@@ -67,7 +69,13 @@ function buildActionFromOutcome(intent, structuredData, shipment) {
 export async function processCustomerMessage(
   conversationId,
   text,
-  { prisma = defaultPrisma, now = new Date(), tmsClientOverride = null, externalMessageId = null } = {}
+  {
+    prisma = defaultPrisma,
+    now = new Date(),
+    tmsClientOverride = null,
+    externalMessageId = null,
+    structuredAddress = null,
+  } = {}
 ) {
   if (externalMessageId) {
     const duplicate = await prisma.message.findUnique({
@@ -106,7 +114,7 @@ export async function processCustomerMessage(
   }
 
   // STOP opt-out runs deterministically before any LLM call.
-  if (await processOptOut(conversation, text, prisma)) {
+  if (await processOptOut(conversation, text, prisma, externalMessageId)) {
     const lang = detectLanguage(text, conversation.language || "ENGLISH");
     const replyText = TEMPLATES.OPT_OUT[lang] || TEMPLATES.OPT_OUT.ENGLISH;
 
@@ -172,7 +180,12 @@ export async function processCustomerMessage(
 
   // Build minimized, PII-free context & extract validated outcome.
   const context = await buildConversationContext(conversationId, prisma);
-  const { result, internalAddress, status: outcomeStatus } = await extractOutcome(text, context, now);
+  const { result, internalAddress, status: outcomeStatus } = await extractOutcome(
+    text,
+    context,
+    now,
+    structuredAddress
+  );
 
   await appendTimelineEvent({
     shipmentId: conversation.shipmentId,
@@ -186,6 +199,7 @@ export async function processCustomerMessage(
     ...(internalAddress?.line1 ? { line1: internalAddress.line1 } : {}),
     ...(internalAddress?.landmark ? { landmark: internalAddress.landmark } : {}),
     ...(internalAddress?.pincode ? { pincode: internalAddress.pincode } : {}),
+    ...(internalAddress?.city ? { city: internalAddress.city } : {}),
   };
 
   // Persist the outcome BEFORE any TMS write so we have a stable outcome.id for Idempotency-Key.
@@ -202,20 +216,41 @@ export async function processCustomerMessage(
   let responseText = buildCustomerResponse(result);
   let nextConversationStatus = CONVERSATION_STATES.ACTIVE;
   let actionExecution = null;
+  const action = outcomeStatus === "PENDING_ACTION"
+    ? buildActionFromOutcome(result.intent, structuredData, conversation.shipment)
+    : null;
+  const actionAllowed = !action || isActionAllowed(
+    normalizeReasonCode(conversation.shipment.latestNdrReason),
+    action.type,
+    conversation.shipment.shipmentStatus
+  );
 
   if (result.intent === "ABUSIVE") {
     nextConversationStatus = CONVERSATION_STATES.CLOSED;
   } else if (outcomeStatus === "PENDING_ACTION") {
     nextConversationStatus = CONVERSATION_STATES.PENDING_ACTION;
 
-    const action = buildActionFromOutcome(result.intent, structuredData, conversation.shipment);
     const tmsClient =
       tmsClientOverride ??
       (conversation.encryptedTmsKey
         ? createTmsClient({ apiKey: decryptSecret(conversation.encryptedTmsKey) })
         : null);
 
-    if (action && tmsClient) {
+    if (action && !actionAllowed) {
+      responseText = "We can't complete that action for this shipment. Please contact support.";
+      nextConversationStatus = CONVERSATION_STATES.ESCALATED;
+      actionExecution = { status: "FAILED", code: "ACTION_NOT_ALLOWED" };
+      await prisma.outcome.update({
+        where: { id: outcomeRecord.id },
+        data: { status: "FAILED" },
+      });
+      await appendTimelineEvent({
+        shipmentId: conversation.shipmentId,
+        eventType: "ACTION_REJECTED_BY_POLICY",
+        metadata: { conversationId, outcomeId: outcomeRecord.id, actionType: action.type },
+        prisma,
+      });
+    } else if (action && tmsClient) {
       await appendTimelineEvent({
         shipmentId: conversation.shipmentId,
         eventType: "OUTCOME_VALIDATED",
@@ -231,6 +266,7 @@ export async function processCustomerMessage(
         outcomeId: outcomeRecord.id,
         action,
         prisma,
+        now,
       });
 
       responseText = formatVerifiedActionReply(result.intent, result.language, actionExecution, {

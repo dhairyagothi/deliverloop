@@ -802,39 +802,28 @@ cd deliverloop
 
 ```bash
 npm install
+npm install --prefix server
+npm install --prefix client
+npx --prefix server prisma generate
+npx --prefix server prisma db push
 ```
-
-For a monorepo, use the package manager and workspace commands configured in the root `package.json`.
 
 ### 3. Configure Environment Variables
 
-Create a `.env` file using the provided `.env.example`.
+Copy the root example environment file and add your sandbox credentials.
 
 ```env
-# Application
 NODE_ENV=development
 PORT=5000
-APP_URL=http://localhost:3000
-
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/deliverloop
-
-# AI Provider
-LLM_API_KEY=your_llm_api_key
-LLM_MODEL=your_configured_model
-
-# TMS Integration
+DATABASE_URL=file:./dev.db
 TMS_BASE_URL=https://d1koyi9gmfyw6w.cloudfront.net
 TMS_API_KEY=your_tms_api_key
-
-# Evaluation
-ENABLE_EVAL_ENDPOINTS=true
-
-# Security
-SESSION_SECRET=replace_with_a_secure_random_secret
+APP_SECRET=replace_with_a_long_random_secret
+GEMINI_API_KEY=
+ENABLE_EVAL_ENDPOINTS=false
 ```
 
-Never commit `.env` files or actual credentials to GitHub.
+The local development database is SQLite. Production deployments can provide a PostgreSQL URL after switching the Prisma datasource provider.
 
 ### 4. Create a TMS Sandbox Tenant
 
@@ -848,20 +837,39 @@ Follow the TMS documentation to obtain and configure the generated API key.
 
 ### 5. Start the Application
 
-Use the actual scripts defined by the repository.
-
-For example, a typical development setup might use:
-
 ```bash
-npm run dev
+npm run dev:server
+npm run dev:client
 ```
+
+The server runs on `http://localhost:5000`. Vite serves the customer chat at the URL printed in the terminal (normally `http://localhost:5173`).
 
 ### 6. Access the Application
+- Customer chat: `/chat`
+- Operations dashboard: `/dashboard`
+- Shipments: `/shipments`
+- Conversations: `/conversations`
 
-```text
-Frontend: http://localhost:3000
-Backend:  http://localhost:5000
+### Demo workflow
+
+1. Sync or seed an NDR shipment in the local database.
+2. Open `/chat`, enter the AWB, and start the conversation.
+3. Choose the displayed buttons for rescheduling, address updates, prepaid, refusal/return, or STOP.
+4. Confirm the final card only after reviewing the date, slot, or address.
+5. Use the shipment timeline to verify the TMS write-back.
+
+No demo login credentials are required in local development.
+
+### Test commands
+
+Run from the server directory:
+
+```bash
+npm test
+npm run eval
 ```
+
+The evaluation script is available from the repository root as `npm run eval`.
 
 ---
 

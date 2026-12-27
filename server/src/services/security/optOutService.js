@@ -34,7 +34,12 @@ export async function isCustomerOptedOut(shipment, prisma = defaultPrisma) {
  * If so, marks the conversation OPTED_OUT, marks the shipment optedOut=true,
  * and records the customer phone hash in OptOut so future conversations stay suppressed.
  */
-export async function processOptOut(conversation, text, prisma = defaultPrisma) {
+export async function processOptOut(
+  conversation,
+  text,
+  prisma = defaultPrisma,
+  externalMessageId = null
+) {
   if (!isOptOutMessage(text)) {
     return false;
   }
@@ -74,6 +79,7 @@ export async function processOptOut(conversation, text, prisma = defaultPrisma) 
       data: {
         conversationId: conversation.id,
         sender: "CUSTOMER",
+        externalMessageId: externalMessageId ? String(externalMessageId) : null,
         text,
         detectedLanguage: null,
       },

@@ -41,6 +41,7 @@ export async function executeAction({
   action,
   verifyFn = verifyTmsAction,
   prisma = defaultPrisma,
+  now = new Date(),
 }) {
   const idempotencyKey = generateIdempotencyKey({
     shipmentId,
@@ -104,6 +105,7 @@ export async function executeAction({
       awb,
       action,
       idempotencyKey,
+      now,
     });
 
     await prisma.operationalAction.update({
@@ -221,6 +223,7 @@ export async function executeAction({
           action,
           verifyFn,
           prisma,
+          now,
         });
       }
     }
